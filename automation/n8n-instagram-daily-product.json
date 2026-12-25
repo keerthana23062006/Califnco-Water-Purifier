@@ -1,0 +1,15 @@
+{
+  "name": "Califnco - Daily Instagram Product",
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 24 }] } }, "name": "Daily trigger", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "operation": "getAll", "collection": "products", "returnAll": true }, "name": "Load products", "type": "n8n-nodes-base.googleFirebaseCloudFirestore", "typeVersion": 1, "position": [240, 0] },
+    { "parameters": { "jsCode": "const index = Math.floor(Date.now() / 86400000) % items.length; return [items[index]];" }, "name": "Pick product", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [470, 0] },
+    { "parameters": { "method": "POST", "url": "={{$env.IMAGE_GENERATION_ENDPOINT}}", "sendBody": true, "specifyBody": "json", "jsonBody": "={\"prompt\": \"Create a clean premium product image for {{$json.name}}\"}" }, "name": "Generate product image", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [700, 0] },
+    { "parameters": { "method": "POST", "url": "={{$env.META_GRAPH_API_URL}}/{{$env.META_INSTAGRAM_USER_ID}}/media", "authentication": "predefinedCredentialType", "nodeCredentialType": "httpBearerAuth", "sendBody": true, "specifyBody": "json", "jsonBody": "={\"image_url\": \"{{$json.imageUrl}}\", \"caption\": \"{{$json.name}} — pure water for better living. #Califnco #WaterPurifier\"}" }, "name": "Create Instagram media container", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [950, 0] },
+    { "parameters": { "method": "POST", "url": "={{$env.META_GRAPH_API_URL}}/{{$env.META_INSTAGRAM_USER_ID}}/media_publish", "authentication": "predefinedCredentialType", "nodeCredentialType": "httpBearerAuth", "sendBody": true, "specifyBody": "json", "jsonBody": "={\"creation_id\": \"{{$json.id}}\"}" }, "name": "Publish Instagram media", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [1180, 0] }
+  ],
+  "connections": { "Daily trigger": { "main": [[{ "node": "Load products", "type": "main", "index": 0 }]] }, "Load products": { "main": [[{ "node": "Pick product", "type": "main", "index": 0 }]] }, "Pick product": { "main": [[{ "node": "Generate product image", "type": "main", "index": 0 }]] }, "Generate product image": { "main": [[{ "node": "Create Instagram media container", "type": "main", "index": 0 }]] }, "Create Instagram media container": { "main": [[{ "node": "Publish Instagram media", "type": "main", "index": 0 }]] } },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "versionId": "califnco-v1"
+}

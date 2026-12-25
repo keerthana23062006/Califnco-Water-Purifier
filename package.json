@@ -1,0 +1,10 @@
+{
+  "name": "califnco-platform",
+  "private": true,
+  "scripts": {
+    "dev": "npm run mobile",
+    "mobile": "npm --prefix mobile run start",
+    "admin": "npm --prefix admin run dev",
+    "test": "npm --prefix mobile test && npm --prefix admin test"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Califnco",
+    "slug": "califnco",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.califnco.app"
+    },
+    "plugins": [
+      "expo-asset"
+    ]
+  }
+}
