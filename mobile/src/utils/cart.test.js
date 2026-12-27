@@ -1,4 +1,4 @@
-import { addCartItem, getCartTotal, removeCartItem, setCartQuantity } from './cart';
+import { addCartItem, getCartStorageKey, getCartSubtotal, getCartTotal, parseStoredCart, removeCartItem, setCartQuantity } from './cart';
 
 describe('cart utilities', () => {
   const product = { id: 'p1', name: 'Aqua', price: 100 };
@@ -15,8 +15,19 @@ describe('cart utilities', () => {
 
   test('calculates and removes cart totals', () => {
     const items = [{ ...product, quantity: 3 }];
+    expect(getCartSubtotal(items)).toBe(300);
     expect(getCartTotal(items)).toBe(300);
     expect(removeCartItem(items, 'p1')).toEqual([]);
+  });
+
+  test('rejects unavailable products and invalid persisted entries', () => {
+    expect(addCartItem([], { ...product, available: false })).toEqual([]);
+    expect(parseStoredCart(JSON.stringify([
+      { ...product, quantity: 2 },
+      { id: 'bad', price: 10, quantity: 0 },
+    ]))).toEqual([{ ...product, quantity: 2 }]);
+    expect(parseStoredCart('not-json')).toEqual([]);
+    expect(getCartStorageKey('user-1')).toBe('califnco:cart:user-1');
   });
 });
 

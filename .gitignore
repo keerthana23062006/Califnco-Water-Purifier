@@ -4,4 +4,6 @@ node_modules/
 !.env.example
 dist/
 .expo/
+/mobile/android/
+/mobile/ios/
 *.log

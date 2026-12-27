@@ -9,7 +9,9 @@
       "package": "com.califnco.app"
     },
     "plugins": [
-      "expo-asset"
+      "expo-asset",
+      "expo-notifications",
+      "expo-location"
     ]
   }
 }

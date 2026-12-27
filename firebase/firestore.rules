@@ -3,45 +3,91 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function owner(userId) { return signedIn() && request.auth.uid == userId; }
+    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function validSavedAddress(address) {
+      return address is string && address.size() >= 5 && address.size() <= 300;
+    }
+    function validSavedAddresses() {
+      return request.resource.data.savedAddresses is list
+        && request.resource.data.savedAddresses.size() <= 10
+        && (request.resource.data.savedAddresses.size() < 1 || validSavedAddress(request.resource.data.savedAddresses[0]))
+        && (request.resource.data.savedAddresses.size() < 2 || validSavedAddress(request.resource.data.savedAddresses[1]))
+        && (request.resource.data.savedAddresses.size() < 3 || validSavedAddress(request.resource.data.savedAddresses[2]))
+        && (request.resource.data.savedAddresses.size() < 4 || validSavedAddress(request.resource.data.savedAddresses[3]))
+        && (request.resource.data.savedAddresses.size() < 5 || validSavedAddress(request.resource.data.savedAddresses[4]))
+        && (request.resource.data.savedAddresses.size() < 6 || validSavedAddress(request.resource.data.savedAddresses[5]))
+        && (request.resource.data.savedAddresses.size() < 7 || validSavedAddress(request.resource.data.savedAddresses[6]))
+        && (request.resource.data.savedAddresses.size() < 8 || validSavedAddress(request.resource.data.savedAddresses[7]))
+        && (request.resource.data.savedAddresses.size() < 9 || validSavedAddress(request.resource.data.savedAddresses[8]))
+        && (request.resource.data.savedAddresses.size() < 10 || validSavedAddress(request.resource.data.savedAddresses[9]));
+    }
+    function validProfile() {
+      return request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.phone is string
+        && (request.resource.data.phone == '' || request.resource.data.phone.matches('^[+]91[6-9][0-9]{9}$'))
+        && validSavedAddresses()
+        && request.resource.data.updatedAt == request.time;
+    }
 
     match /products/{productId} {
       allow read: if true;
       allow write: if signedIn() && request.auth.token.admin == true;
     }
     match /orders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['userId', 'items', 'total', 'status', 'createdAt'])
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.items is list
-        && request.resource.data.items.size() > 0
-        && request.resource.data.items.size() <= 100
-        && request.resource.data.total is number
-        && request.resource.data.total > 0
-        && request.resource.data.status == 'Placed';
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || request.auth.token.admin == true);
-      allow update: if signedIn()
-        && request.auth.token.admin == true
+      allow create: if false;
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || admin());
+      allow update: if admin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['Placed', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
+      allow delete: if false;
+    }
+    match /demoOrders/{orderId} {
+      allow create: if false;
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || admin());
+      allow update: if admin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['Placed', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
       allow delete: if false;
     }
     match /serviceBookings/{bookingId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['type', 'address', 'userId', 'status', 'createdAt'])
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.type is string
-        && request.resource.data.address is string
-        && request.resource.data.address.size() >= 5
-        && request.resource.data.status == 'Requested';
+      allow create: if false;
       allow read: if signedIn() && (resource.data.userId == request.auth.uid || request.auth.token.admin == true);
-      allow update: if signedIn()
-        && request.auth.token.admin == true
+      allow update: if admin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['Requested', 'Scheduled', 'In Progress', 'Completed', 'Cancelled'];
       allow delete: if false;
     }
+    match /notificationTokens/{userId} {
+      allow create, update: if owner(userId)
+        && request.resource.data.keys().hasOnly(['userId', 'token', 'platform', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['userId', 'token', 'platform', 'updatedAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.token is string
+        && request.resource.data.token.size() >= 1
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.platform in ['android', 'ios']
+        && request.resource.data.updatedAt == request.time;
+      allow read: if owner(userId) || admin();
+      allow delete: if owner(userId) || admin();
+    }
     match /users/{userId} {
-      allow read, write: if owner(userId) || (signedIn() && request.auth.token.admin == true);
+      allow read: if owner(userId) || admin();
+      allow create: if admin() || (
+        owner(userId)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'phone', 'savedAddresses', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['name', 'email', 'phone', 'savedAddresses', 'updatedAt'])
+        && validProfile()
+      );
+      allow update: if admin() || (
+        owner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'email', 'phone', 'savedAddresses', 'updatedAt'])
+        && validProfile()
+      );
+      allow delete: if owner(userId) || admin();
     }
   }
 }

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { collection, doc, getDocs, getFirestore, updateDoc } from 'firebase/firestore';
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { BOOKING_STATUSES, ORDER_STATUSES } from './status';
+import { BOOKING_STATUSES, getCatalogEstimate, ORDER_STATUSES } from './status';
 import './styles.css';
 
 const config = {
@@ -48,9 +48,29 @@ function Login({ message }) {
   );
 }
 
+function OrderRows({ orders, productsById, isDemo = false, onStatusChange }) {
+  return orders.map((order) => {
+    const estimate = isDemo ? getCatalogEstimate(order.items, productsById) : order.total;
+    return (
+      <tr key={order.id}>
+        <td>{order.id.slice(0, 10)}{isDemo && <span className="demoTag">DEMO</span>}</td>
+        <td>{estimate == null ? 'Unavailable' : `₹${estimate.toLocaleString('en-IN')}${isDemo ? ' estimate' : ''}`}</td>
+        <td>{isDemo ? 'DEMO_PAID (simulated)' : order.paymentStatus === 'paid' ? 'PAID (verified)' : 'Not verified'}</td>
+        <td>{order.deliveryAddress || '-'}{order.contactNumber && <><br />{order.contactNumber}</>}</td>
+        <td>
+          <select value={order.status || 'Placed'} onChange={(event) => onStatusChange(order.id, event.target.value, isDemo)}>
+            {ORDER_STATUSES.map((status) => <option key={status}>{status}</option>)}
+          </select>
+        </td>
+      </tr>
+    );
+  });
+}
+
 function App() {
   const [user, setUser] = useState(undefined);
   const [orders, setOrders] = useState([]);
+  const [demoOrders, setDemoOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [message, setMessage] = useState(configured ? 'Checking admin access' : 'Configure admin/.env to connect Firebase');
@@ -72,12 +92,14 @@ function App() {
           return;
         }
         setMessage('Connected as admin');
-        const [orderSnapshot, productSnapshot, bookingSnapshot] = await Promise.all([
+        const [orderSnapshot, demoOrderSnapshot, productSnapshot, bookingSnapshot] = await Promise.all([
           getDocs(collection(db, 'orders')),
+          getDocs(collection(db, 'demoOrders')),
           getDocs(collection(db, 'products')),
           getDocs(collection(db, 'serviceBookings')),
         ]);
         setOrders(orderSnapshot.docs.map((document) => ({ id: document.id, ...document.data() })));
+        setDemoOrders(demoOrderSnapshot.docs.map((document) => ({ id: document.id, ...document.data() })));
         setProducts(productSnapshot.docs.map((document) => ({ id: document.id, ...document.data() })));
         setBookings(bookingSnapshot.docs.map((document) => ({ id: document.id, ...document.data() })));
       } catch (error) {
@@ -91,10 +113,15 @@ function App() {
   if (!user) return <Login message={message} />;
 
   const pendingBookings = bookings.filter((booking) => booking.status === 'Requested').length;
-  const updateOrderStatus = async (id, status) => {
+  const verifiedOrders = orders.filter((order) => order.paymentStatus === 'paid');
+  const otherOrders = orders.filter((order) => order.paymentStatus !== 'paid');
+  const productsById = Object.fromEntries(products.map((product) => [product.id, product]));
+  const updateOrderStatus = async (id, status, isDemo = false) => {
     try {
-      await updateDoc(doc(db, 'orders', id), { status });
-      setOrders((current) => current.map((order) => order.id === id ? { ...order, status } : order));
+      const collectionName = isDemo ? 'demoOrders' : 'orders';
+      await updateDoc(doc(db, collectionName, id), { status });
+      const setCollection = isDemo ? setDemoOrders : setOrders;
+      setCollection((current) => current.map((order) => order.id === id ? { ...order, status } : order));
       setMessage('Order status updated');
     } catch (error) {
       setMessage(error.message);
@@ -123,27 +150,35 @@ function App() {
       </header>
       <section className="stats">
         <div><b>{products.length}</b><span>Products</span></div>
-        <div><b>{orders.length}</b><span>Orders</span></div>
+        <div><b>{orders.length + demoOrders.length}</b><span>Orders, including demos</span></div>
         <div><b>{pendingBookings}</b><span>Pending bookings</span></div>
       </section>
       <section className="panel">
-        <h2>Recent orders</h2>
-        {orders.length ? (
+        <h2>Verified real-payment orders</h2>
+        {verifiedOrders.length ? (
           <table>
-            <thead><tr><th>Order</th><th>Total</th><th>Status</th></tr></thead>
-            <tbody>{orders.slice(0, 20).map((order) => (
-              <tr key={order.id}>
-                <td>{order.id.slice(0, 10)}</td>
-                <td>₹{order.total || 0}</td>
-                <td>
-                  <select value={order.status || 'Placed'} onChange={(event) => updateOrderStatus(order.id, event.target.value)}>
-                    {ORDER_STATUSES.map((status) => <option key={status}>{status}</option>)}
-                  </select>
-                </td>
-              </tr>
-            ))}</tbody>
+            <thead><tr><th>Order</th><th>Total</th><th>Payment</th><th>Delivery / contact</th><th>Status</th></tr></thead>
+            <tbody><OrderRows orders={verifiedOrders.slice(0, 20)} productsById={productsById} onStatusChange={updateOrderStatus} /></tbody>
           </table>
-        ) : <p>No orders loaded yet.</p>}
+        ) : <p>No verified real-payment orders.</p>}
+      </section>
+      <section className="panel demoPanel">
+        <h2>Demo orders — no real payment</h2>
+        {demoOrders.length ? (
+          <table>
+            <thead><tr><th>Order</th><th>Current catalog estimate</th><th>Payment</th><th>Delivery / contact</th><th>Status</th></tr></thead>
+            <tbody><OrderRows orders={demoOrders.slice(0, 20)} productsById={productsById} isDemo onStatusChange={updateOrderStatus} /></tbody>
+          </table>
+        ) : <p>No demo orders.</p>}
+      </section>
+      <section className="panel">
+        <h2>Unverified or legacy orders</h2>
+        {otherOrders.length ? (
+          <table>
+            <thead><tr><th>Order</th><th>Total</th><th>Payment</th><th>Delivery / contact</th><th>Status</th></tr></thead>
+            <tbody><OrderRows orders={otherOrders.slice(0, 20)} productsById={productsById} onStatusChange={updateOrderStatus} /></tbody>
+          </table>
+        ) : <p>No unverified orders.</p>}
       </section>
       <section className="panel">
         <h2>Recent service bookings</h2>

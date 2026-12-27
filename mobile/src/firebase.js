@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, getReactNativePersistence, initializeAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
+import { getFunctions } from 'firebase/functions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const config = {
@@ -13,7 +14,7 @@ const config = {
 };
 
 export const firebaseConfigured = Object.values(config).every(Boolean);
-const app = initializeApp(firebaseConfigured ? config : { apiKey: 'not-configured', projectId: 'not-configured', appId: 'not-configured' });
+export const app = initializeApp(firebaseConfigured ? config : { apiKey: 'not-configured', projectId: 'not-configured', appId: 'not-configured' });
 function createAuth() {
   try {
     return initializeAuth(app, {
@@ -27,3 +28,7 @@ function createAuth() {
 
 export const auth = createAuth();
 export const db = getFirestore(app);
+export const functions = getFunctions(
+  app,
+  process.env.EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION || 'asia-south1',
+);
